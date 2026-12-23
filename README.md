@@ -1,10 +1,10 @@
-# MGS-Net
+# MGM-Net
 
-**Morphology-Guided Segmentation Network for Weld Defect Segmentation**
+**Morphology-Guided Measurement Network for Weld Defects**
 
 [中文说明](README.zh-CN.md) · [Method](docs/method.md) · [Data format](docs/data-format.md)
 
-MGS-Net combines three morphology-specific encoder branches, spatial input enhancement,
+MGM-Net combines three morphology-specific encoder branches, spatial input enhancement,
 layer-wise gated fusion, a U-shaped decoder and annotation-derived auxiliary supervision.
 This repository includes model, loss, training, evaluation, image prediction and generic
 data-preparation code. **Data and pretrained weights are not distributed.**
@@ -69,7 +69,46 @@ lack of fusion=2, porosity=3 and slag inclusion=4. Evaluation accumulates pixels
 across the split before computing per-class IoU and Dice; means exclude background
 and classes without ground-truth pixels. See [Method](docs/method.md).
 
+## Table III · Pixel-level geometry
+
+After installation, run the prediction step above for the test images. Supply
+one directory per model, each containing the original-size class-ID masks named
+`<image filename>.ids.png` (e.g., `weld.png.ids.png`). All test image filenames
+must be unique. For other models, export the same class IDs and filenames.
+SciPy is an additional dependency for this evaluation only.
+
+```bash
+python -m pip install "scipy>=1.10"
+python scripts/evaluate_geometry.py --config configs/mgs_net.yaml --split test --pred MGM-Net=runs/user_predictions --pred U-Net=runs/unet_predictions --output runs/table3.csv
+```
+
+The example compares two models. For the paper's comparison, pass all ten
+`--pred NAME=DIR` arguments **in one run**. The evaluator loads the annotated
+split and uses the reference morphology labels derived from the original geometry.
+It extracts eight-connected components within each class and image. One-to-one
+matching maximizes the number of overlapping pairs, then the sum of their IoUs.
+Only references matched by every supplied model enter the means. Changing the
+model list can change the evaluated subset. Missed and unmatched regions do
+not contribute to these conditional errors. The script prints the common counts
+and leaves unavailable metrics blank.
+
+| Reference morphology | First metric | Second metric | Third metric |
+|---|---|---|---|
+| Point-like | Maximum diameter MAE (px) | Mean centroid distance (px) | Area MAE (px²) |
+| Elongated | Mean width MAE (px) | Mean principal axis error (degrees) | Area MAE (px²) |
+| Blob-like | Maximum diameter MAE (px) | ASSD (px) | Area MAE (px²) |
+
+MAE is mean absolute error. Area counts foreground pixels. Diameter uses the
+farthest pair of pixel corners. Width is area divided by the number of occupied
+columns for horizontal welds. Axis error is the smaller angle between the two
+principal axes, modulo 180°. ASSD averages the two directed mean nearest-boundary
+distances using four-neighbor inner boundaries. All nine errors are lower-is-better.
+The CSV follows the column order above. Use the same annotation rasterization
+and image grid for all models.
+
 ## Python interface
+
+The import name `mgs_net`, class `MGSNet` and existing configuration paths remain unchanged for compatibility.
 
 ```python
 import torch
